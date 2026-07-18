@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Markdown → HTML エクスポーター</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  /* Preview styles */
+  #preview-content h1 { font-size:2em; font-weight:bold; margin:0.67em 0; border-bottom:2px solid #e5e7eb; padding-bottom:0.3em; }
+  #preview-content h2 { font-size:1.5em; font-weight:bold; margin:0.75em 0; border-bottom:1px solid #e5e7eb; padding-bottom:0.2em; }
+  #preview-content h3 { font-size:1.25em; font-weight:bold; margin:0.83em 0; }
+  #preview-content h4 { font-size:1em; font-weight:bold; margin:1em 0; }
+  #preview-content p { margin:0.8em 0; line-height:1.7; }
+  #preview-content ul { list-style:disc; margin:0.8em 0 0.8em 1.5em; }
+  #preview-content ol { list-style:decimal; margin:0.8em 0 0.8em 1.5em; }
+  #preview-content li { margin:0.3em 0; }
+  #preview-content blockquote { border-left:4px solid #e5e7eb; padding:0.5em 1em; margin:0.8em 0; color:#6b7280; background:#f9fafb; }
+  #preview-content code { font-family:monospace; background:#f3f4f6; padding:0.15em 0.4em; border-radius:3px; font-size:0.9em; }
+  #preview-content pre { background:#1f2937; color:#f9fafb; padding:1em; border-radius:6px; overflow-x:auto; margin:1em 0; }
+  #preview-content pre code { background:none; padding:0; color:inherit; }
+  #preview-content table { border-collapse:collapse; width:100%; margin:1em 0; }
+  #preview-content th, #preview-content td { border:1px solid #d1d5db; padding:0.5em 0.75em; }
+  #preview-content th { background:#f3f4f6; font-weight:bold; }
+  #preview-content a { color:#3b82f6; text-decoration:underline; }
+  #preview-content hr { border:none; border-top:2px solid #e5e7eb; margin:1.5em 0; }
+  /* Syntax highlight classes */
+  .hl-kw { color:#c678dd; } .hl-str { color:#98c379; } .hl-num { color:#d19a66; }
+  .hl-cmt { color:#5c6370; font-style:italic; } .hl-fn { color:#61afef; }
+  /* Themes for preview area */
+  .theme-github-light { background:#fff; color:#24292e; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; }
+  .theme-github-dark  { background:#0d1117; color:#c9d1d9; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; }
+  .theme-minimal      { background:#fafafa; color:#333; font-family:Georgia,serif; }
+  .theme-academic     { background:#fffff8; color:#111; font-family:'Times New Roman',Times,serif; }
+  .theme-terminal     { background:#0a0a0a; color:#00ff41; font-family:'Courier New',monospace; }
+  .theme-github-dark #preview-content h1, .theme-github-dark #preview-content h2
+    { border-color:#30363d; }
+  .theme-github-dark #preview-content blockquote { background:#161b22; border-color:#30363d; color:#8b949e; }
+  .theme-github-dark #preview-content code { background:#161b22; }
+  .theme-github-dark #preview-content th { background:#161b22; }
+  .theme-github-dark #preview-content th, .theme-github-dark #preview-content td { border-color:#30363d; }
+  .theme-terminal #preview-content h1, .theme-terminal #preview-content h2,
+  .theme-terminal #preview-content h3 { color:#00ff41; border-color:#003b0f; }
+  .theme-terminal #preview-content a { color:#00ffcc; }
+  .theme-terminal #preview-content code, .theme-terminal #preview-content pre { background:#001a00; color:#00ff41; }
+  .theme-terminal #preview-content blockquote { border-color:#00ff41; background:#001a00; color:#00bb33; }
+  .theme-terminal #preview-content th { background:#001a00; }
+  .theme-terminal #preview-content th, .theme-terminal #preview-content td { border-color:#003b0f; }
+  .theme-academic #preview-content h1 { font-size:2.2em; text-align:center; border:none; }
+  .theme-academic #preview-content h2 { border:none; font-variant:small-caps; }
+</style>
+</head>
+<body class="bg-gray-100 h-screen flex flex-col">
+
+<header class="bg-indigo-700 text-white px-4 py-3 flex items-center justify-between shadow" role="banner">
+  <h1 class="text-lg font-bold">Markdown → HTML エクスポーター</h1>
+  <div class="flex items-center gap-3">
+    <label for="theme-select" class="text-sm">テーマ:</label>
+    <select id="theme-select" class="text-gray-800 rounded px-2 py-1 text-sm" aria-label="テーマ選択">
+      <option value="github-light">GitHub Light</option>
+      <option value="github-dark">GitHub Dark</option>
+      <option value="minimal">Minimal</option>
+      <option value="academic">Academic</option>
+      <option value="terminal">Terminal</option>
+    </select>
+    <button id="download-btn" class="bg-white text-indigo-700 font-semibold px-4 py-1 rounded text-sm hover:bg-indigo-50 transition" aria-label="HTMLをダウンロード">
+      ⬇ ダウンロード
+    </button>
+  </div>
+</header>
+
+<div class="flex flex-1 overflow-hidden">
+  <!-- Left pane: Markdown input -->
+  <div class="w-1/2 flex flex-col border-r border-gray-300">
+    <div class="bg-gray-200 px-3 py-1 text-xs font-semibold text-gray-600 flex justify-between items-center">
+      <span>Markdown 入力</span>
+      <button id="clear-btn" class="text-red-500 hover:text-red-700 text-xs" aria-label="入力をクリア">クリア</button>
+    </div>
+    <textarea id="md-input" class="flex-1 resize-none p-4 font-mono text-sm focus:outline-none bg-white"
+      aria-label="Markdown入力欄" placeholder="ここにMarkdownを入力..."></textarea>
+  </div>
+
+  <!-- Right pane: HTML preview -->
+  <div class="w-1/2 flex flex-col">
+    <div class="bg-gray-200 px-3 py-1 text-xs font-semibold text-gray-600 flex justify-between items-center">
+      <span>HTMLプレビュー</span>
+      <span id="char-count" class="text-gray-400 text-xs"></span>
+    </div>
+    <div id="preview-wrapper" class="flex-1 overflow-auto theme-github-light p-6">
+      <div id="preview-content"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ---- Markdown Parser ----
+function parseMarkdown(md) {
+  let lines = md.split('\n');
+  let html = '';
+  let i = 0;
+
+  function escapeHtml(t) {
+    return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  function inlineHl(code, lang) {
+    let c = escapeHtml(code);
+    // Basic syntax highlight
+    const keywords = /\b(function|return|if|else|for|while|let|const|var|class|import|export|from|new|this|true|false|null|undefined|def|print|in|not|and|or|pass|break|continue|int|str|bool|None)\b/g;
+    c = c.replace(keywords, '<span class="hl-kw">$1</span>');
+    c = c.replace(/(\/\/.*|#.*)/g, '<span class="hl-cmt">$1</span>');
+    c = c.replace(/("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)/g, '<span class="hl-str">$1</span>');
+    c = c.replace(/\b(\d+\.?\d*)\b/g, '<span class="hl-num">$1</span>');
+    return c;
+  }
+
+  function inlineParse(t) {
+    t = escapeHtml(t);
+    // Bold + italic
+    t = t.replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>');
+    t = t.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    t = t.replace(/\*(.+?)\*/g, '<em>$1</em>');
+    t = t.replace(/___(.+?)___/g, '<strong><em>$1</em></strong>');
+    t = t.replace(/__(.+?)__/g, '<strong>$1</strong>');
+    t = t.replace(/_([^_]+)_/g, '<em>$1</em>');
+    // Inline code
+    t = t.replace(/`([^`]+)`/g, '<code>$1</code>');
+    // Links
+    t = t.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2">$1</a>');
+    // Strikethrough
+    t = t.replace(/~~(.+?)~~/g, '<del>$1</del>');
+    return t;
+  }
+
+  while (i < lines.length) {
+    let line = lines[i];
+
+    // Fenced code block
+    if (/^```/.test(line)) {
+      let lang = line.slice(3).trim();
+      let code = [];
+      i++;
+      while (i < lines.length && !/^```/.test(lines[i])) {
+        code.push(lines[i]);
+        i++;
+      }
+      i++; // closing ```
+      html += `<pre><code class="lang-${lang || 'text'}">${inlineHl(code.join('\n'), lang)}</code></pre>`;
+      continue;
+    }
+
+    // Headings
+    let hm = line.match(/^(#{1,6})\s+(.+)$/);
+    if (hm) {
+      let lvl = hm[1].length;
+      html += `<h${lvl}>${inlineParse(hm[2])}</h${lvl}>`;
+      i++; continue;
+    }
+
+    // Horizontal rule
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(line.trim())) {
+      html += '<hr>';
+      i++; continue;
+    }
+
+    // Blockquote
+    if (/^>\s*/.test(line)) {
+      let bq = [];
+      while (i < lines.length && /^>\s*/.test(lines[i])) {
+        bq.push(lines[i].replace(/^>\s?/, ''));
+        i++;
+      }
+      html += `<blockquote>${parseMarkdown(bq.join('\n'))}</blockquote>`;
+      continue;
+    }
+
+    // Unordered list
+    if (/^[-*+]\s/.test(line)) {
+      html += '<ul>';
+      while (i < lines.length && /^[-*+]\s/.test(lines[i])) {
+        html += `<li>${inlineParse(lines[i].replace(/^[-*+]\s/, ''))}</li>`;
+        i++;
+      }
+      html += '</ul>';
+      continue;
+    }
+
+    // Ordered list
+    if (/^\d+\.\s/.test(line)) {
+      html += '<ol>';
+      while (i < lines.length && /^\d+\.\s/.test(lines[i])) {
+        html += `<li>${inlineParse(lines[i].replace(/^\d+\.\s/, ''))}</li>`;
+        i++;
+      }
+      html += '</ol>';
+      continue;
+    }
+
+    // Table
+    if (/\|/.test(line) && i + 1 < lines.length && /^\|[-:\s|]+\|/.test(lines[i + 1])) {
+      let headers = line.split('|').slice(1,-1).map(h => `<th>${inlineParse(h.trim())}</th>`).join('');
+      i += 2; // skip separator
+      let rows = '';
+      while (i < lines.length && /\|/.test(lines[i])) {
+        let cells = lines[i].split('|').slice(1,-1).map(c => `<td>${inlineParse(c.trim())}</td>`).join('');
+        rows += `<tr>${cells}</tr>`;
+        i++;
+      }
+      html += `<table><thead><tr>${headers}</tr></thead><tbody>${rows}</tbody></table>`;
+      continue;
+    }
+
+    // Empty line
+    if (line.trim() === '') {
+      i++; continue;
+    }
+
+    // Paragraph
+    let para = [];
+    while (i < lines.length && lines[i].trim() !== '' && !/^[#>*+\-\d`|]/.test(lines[i])) {
+      para.push(lines[i]);
+      i++;
+    }
+    if (para.length > 0) {
+      html += `<p>${inlineParse(para.join(' '))}</p>`;
+    } else {
+      // Fallback: single line paragraph
+      html += `<p>${inlineParse(line)}</p>`;
+      i++;
+    }
+  }
+  return html;
+}
+
+// ---- Theme CSS map ----
+const THEME_CSS = {
+  'github-light': `body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#fff;color:#24292e;max-width:800px;margin:0 auto;padding:2em;}h1,h2{border-bottom:2px solid #e5e7eb;padding-bottom:.3em;}h1{font-size:2em;}h2{font-size:1.5em;}h3{font-size:1.25em;}blockquote{border-left:4px solid #e5e7eb;padding:.5em 1em;background:#f9fafb;color:#6b7280;}code{font-family:monospace;background:#f3f4f6;padding:.15em .4em;border-radius:3px;}pre{background:#1f2937;color:#f9fafb;padding:1em;border-radius:6px;overflow-x:auto;}pre code{background:none;padding:0;color:inherit;}table{border-collapse:collapse;width:100%;}th,td{border:1px solid #d1d5db;padding:.5em .75em;}th{background:#f3f4f6;}a{color:#3b82f6;}hr{border:none;border-top:2px solid #e5e7eb;}p{line-height:1.7;}ul,ol{margin-left:1.5em;}`,
+  'github-dark': `body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0d1117;color:#c9d1d9;max-width:800px;margin:0 auto;padding:2em;}h1,h2{border-bottom:2px solid #30363d;padding-bottom:.3em;}h1{font-size:2em;}h2{font-size:1.5em;}h3{font-size:1.25em;}blockquote{border-left:4px solid #30363d;padding:.5em 1em;background:#161b22;color:#8b949e;}code{font-family:monospace;background:#161b22;padding:.15em .4em;border-radius:3px;}pre{background:#161b22;color:#c9d1d9;padding:1em;border-radius:6px;overflow-x:auto;}pre code{background:none;padding:0;color:inherit;}table{border-collapse:collapse;width:100%;}th,td{border:1px solid #30363d;padding:.5em .75em;}th{background:#161b22;}a{color:#58a6ff;}hr{border:none;border-top:2px solid #30363d;}p{line-height:1.7;}ul,ol{margin-left:1.5em;}`,
+  'minimal': `body{font-family:Georgia,serif;background:#fafafa;color:#333;max-width:720px;margin:0 auto;padding:2em;}h1,h2,h3{font-weight:bold;}h1{font-size:2em;margin-top:.5em;}h2{font-size:1.4em;margin-top:1em;}blockquote{border-left:3px solid #ccc;padding:.4em .8em;color:#666;}code{font-family:'Courier New',monospace;background:#eee;padding:.1em .3em;}pre{background:#272822;color:#f8f8f2;padding:1em;overflow-x:auto;}pre code{background:none;color:inherit;}table{border-collapse:collapse;width:100%;}th,td{border:1px solid #ccc;padding:.4em .6em;}a{color:#c00;}p{line-height:1.8;}ul,ol{margin-left:1.5em;}`,
+  'academic': `body{font-family:'Times New Roman',Times,serif;background:#fffff8;color:#111;max-width:700px;margin:0 auto;padding:2em;}h1{font-size:2.2em;text-align:center;border:none;}h2{font-size:1.4em;font-variant:small-caps;border:none;}h3{font-size:1.1em;}blockquote{border-left:2px solid #999;padding:.4em .8em;font-style:italic;}code{font-family:'Courier New',monospace;font-size:.9em;}pre{background:#f5f5f5;padding:1em;overflow-x:auto;}pre code{background:none;}table{border-collapse:collapse;width:100%;}th,td{border:1px solid #999;padding:.4em .6em;}th{background:#f5f5f0;}a{color:#333;text-decoration:underline;}p{line-height:2;text-align:justify;}ul,ol{margin-left:1.5em;}`,
+  'terminal': `body{font-family:'Courier New',monospace;background:#0a0a0a;color:#00ff41;max-width:800px;margin:0 auto;padding:2em;}h1,h2,h3{color:#00ff41;}h1{font-size:2em;}h2{font-size:1.5em;}blockquote{border-left:3px solid #00ff41;padding:.4em .8em;background:#001a00;color:#00bb33;}code{background:#001a00;padding:.1em .3em;}pre{background:#001a00;color:#00ff41;padding:1em;overflow-x:auto;}pre code{background:none;color:inherit;}table{border-collapse:collapse;width:100%;}th,td{border:1px solid #003b0f;padding:.4em .6em;}th{background:#001a00;}a{color:#00ffcc;}hr{border:none;border-top:1px solid #003b0f;}p{line-height:1.7;}ul,ol{margin-left:1.5em;}`
+};
+
+const DEFAULT_MD = `# Markdown → HTML エクスポーター
+
+これは **Markdown** を _HTML_ に変換するツールです。
+
+## 機能一覧
+
+- 見出し（H1〜H6）
+- **太字** / _斜体_ / ~~取り消し線~~
+- \`インラインコード\`
+- [リンク](https://example.com)
+
+## コード例
+
+\`\`\`javascript
+function greet(name) {
+  return "Hello, " + name + "!";
+}
+console.log(greet("World"));
+\`\`\`
+
+## テーブル
+
+| 項目 | 値 |
+|------|-----|
+| 言語 | 日本語 |
+| テーマ | 5種類 |
+
+> 引用文はこのように表示されます。
+
+---
+
+1. 順序リスト1
+2. 順序リスト2
+3. 順序リスト3
+`;
+
+// ---- App logic ----
+const mdInput = document.getElementById('md-input');
+const previewContent = document.getElementById('preview-content');
+const previewWrapper = document.getElementById('preview-wrapper');
+const themeSelect = document.getElementById('theme-select');
+const charCount = document.getElementById('char-count');
+
+let currentTheme = localStorage.getItem('md-export-theme') || 'github-light';
+themeSelect.value = currentTheme;
+
+function applyTheme(theme) {
+  previewWrapper.className = `flex-1 overflow-auto theme-${theme} p-6`;
+}
+
+function render() {
+  const md = mdInput.value;
+  previewContent.innerHTML = parseMarkdown(md);
+  charCount.textContent = `${md.length} 文字`;
+  localStorage.setItem('md-export-content', md);
+}
+
+themeSelect.addEventListener('change', () => {
+  currentTheme = themeSelect.value;
+  localStorage.setItem('md-export-theme', currentTheme);
+  applyTheme(currentTheme);
+});
+
+mdInput.addEventListener('input', render);
+
+document.getElementById('clear-btn').addEventListener('click', () => {
+  if (confirm('入力をクリアしますか？')) {
+    mdInput.value = '';
+    render();
+  }
+});
+
+document.getElementById('download-btn').addEventListener('click', () => {
+  const theme = themeSelect.value;
+  const css = THEME_CSS[theme] || THEME_CSS['github-light'];
+  const hlCss = `.hl-kw{color:#c678dd}.hl-str{color:#98c379}.hl-num{color:#d19a66}.hl-cmt{color:#5c6370;font-style:italic}.hl-fn{color:#61afef}`;
+  const body = parseMarkdown(mdInput.value);
+  const fullHtml = `<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>エクスポート</title>
+<style>
+${css}
+${hlCss}
+</style>
+</head>
+<body>
+${body}
+</body>
+</html>`;
+  const blob = new Blob([fullHtml], { type: 'text/html' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `export-${theme}.html`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+
+// Init
+const saved = localStorage.getItem('md-export-content');
+mdInput.value = saved !== null ? saved : DEFAULT_MD;
+applyTheme(currentTheme);
+render();
+</script>
+</body>
+</html>
